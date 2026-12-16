@@ -13,8 +13,8 @@ url = "https://github.com/maxmind/MaxMind-DB-Reader-php"
 [fixtures]
 # The fixtures come from their owner, another port of the same package. `scripts/kit parity sync`
 # copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
-count = 101
-source = "github.com/bowerbird-si/laravel-rust-mmdb@8f07ad5579a5f84734cead39f7d1b79d24620464:conformance/fixtures"
+count = 103
+source = "github.com/bowerbird-si/laravel-rust-mmdb@39ce7b9968b5207dbf5dc61619da42f815d13238:conformance/fixtures"
 path = "testdata/conformance"
 
 [parity]
