@@ -6,10 +6,7 @@
 
 Independent Go implementation of the behaviour of [`maxmind-db/reader`](https://github.com/maxmind/MaxMind-DB-Reader-php): MaxMind DB (.mmdb) binary database reader for Laravel for Go.
 
-It aims to produce the same output as the PHP package on Laravel for Go, and is tested against fixtures
-that PHP itself generates.
-
-**Status:** in development, not released yet.
+The root `mmdb` package imports only the Go standard library, reads `.mmdb` v2 databases into an immutable in-memory buffer (no `mmap`, safe for concurrent goroutine lookups), traverses 24-, 28-, and 32-bit IPv4 and IPv6 search trees, decodes all 12 MMDB data types including native `Uint128`, and enforces bounded default security limits. The `laravelmmdb` subpackage integrates with Laravel for Go (`go.laravel.com` v0.3.0) for environment configuration, shared lookup services, and atomic reloads. Behaviour is verified against fixtures recorded by running the PHP package.
 
 ## Quick start
 
@@ -22,18 +19,39 @@ package mmdb_test
 
 import (
 	"fmt"
+	"path/filepath"
 
 	"github.com/bowerbird-si/laravel-go-mmdb"
 )
 
 // The quick start: the README shows this example, and CI runs it.
 func Example() {
-	fmt.Println(mmdb.Version != "")
-	// Output: true
+	reader, err := mmdb.Open(filepath.Join("testdata", "conformance", "dbs", "synth_ipv4_24.mmdb"))
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = reader.Close() }()
+
+	record, found, prefixLen, err := reader.GetWithPrefixLen("192.0.2.10")
+	if err != nil {
+		panic(err)
+	}
+	if !found {
+		fmt.Println("not found")
+		return
+	}
+
+	city, _ := record.Path("city", "names", "en")
+	cityName, _ := city.AsString()
+	country, _ := record.Path("country", "iso_code")
+	isoCode, _ := country.AsString()
+
+	fmt.Printf("%s, %s (/%d)\n", cityName, isoCode, prefixLen)
+	// Output: Aurelia, XA (/25)
 }
 ```
 
-The same code is in [`example_test.go`](example_test.go); CI compiles it, and runs it when it has an `// Output:` line.
+The same code is in [`example_test.go`](example_test.go); CI compiles and runs it.
 
 ## PHP parity
 
@@ -49,7 +67,9 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-None yet. Every deliberate difference is listed here, with its reason.
+- **Concurrent and reentrant lookups (`reader.reentrancy`):** PHP shares one mutable file stream cursor per `Reader` and throws `\BadMethodCallException` on nested or concurrent lookups. This package keeps an immutable in-memory copy of the database with stack-local per-call decoder budgets, so concurrent and reentrant lookups succeed safely across goroutines.
+- **Native 64-bit and 128-bit unsigned integers:** `uint64` is returned natively as Go `uint64` and `uint128` as `mmdb.Uint128` rather than falling back to decimal strings above `PHP_INT_MAX`.
+- **Bounded file size and strict spec validation:** `Open` and `OpenBytes` default to a 512 MiB `MaxFileSize` cap (configurable with `WithMaxFileSize`), reject non-regular files, and strictly enforce MaxMind DB v2 spec rules (valid UTF-8 strings, UTF-8 string map keys, no duplicate metadata or description keys, boolean sizes in `{0, 1}`, and fixed per-type integer byte widths).
 
 ## Provenance
 
@@ -58,9 +78,19 @@ This package is an independent implementation of the behaviour of
 public specifications and from the observed behaviour of the PHP package, and contains no code from it.
 The parity fixtures are outputs recorded by running the PHP package.
 
+**Nobody who writes code for this package reads, copies, translates or adapts the PHP package's source
+files or its tests.** The specification (`design/SPEC.md`) was written by a separate session; the Go
+implementation was written exclusively from `design/SPEC.md`, `design/threat-model.md`,
+`design/decisions/`, the public MaxMind DB File Format Specification v2.0, RFC 791/3629/4291/5952,
+IEEE 754-2008, and the recorded black-box parity fixtures generated from synthetic databases.
+
 ## Installation and configuration
 
-See the [guide](https://github.com/bowerbird-si/laravel-go-mmdb/blob/main/docs/index.md).
+```sh
+go get github.com/bowerbird-si/laravel-go-mmdb
+```
+
+Use `mmdb.Open` or `mmdb.OpenBytes` with functional options (`WithMaxFileSize`, `WithMaxDepth`, `WithMaxValues`, `WithMaxPayloadBytes`) directly in any Go program. For Laravel for Go applications, register `laravelmmdb.New(...)` in `laravel.Options.Packages` and look up addresses with `laravelmmdb.From(ctx)` or `laravelmmdb.LookupForRequest(r)`. See the [guide](docs/index.md).
 
 ## Compatibility
 
@@ -71,7 +101,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-mmdb/blob/main/docs/i
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-26 tests · 103 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+29 tests · 103 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

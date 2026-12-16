@@ -1,0 +1,89 @@
+tagline = "Independent Go implementation of the behaviour of maxmind-db/reader for reading MaxMind DB (.mmdb) files."
+lead = "Stdlib-only Go reader for MaxMind DB (.mmdb) v2 binary databases following maxmind-db/reader 1.15.0: 24/28/32-bit IPv4 and IPv6 search trees, prefix-length reporting, all 12 data types with native Uint128, strict validation and bounded default security limits, plus a Laravel for Go v0.3.0 adapter."
+install = "go get github.com/bowerbird-si/laravel-go-mmdb"
+
+[[feature]]
+title = "Stdlib-only core package"
+text = "The root mmdb package imports only the Go standard library, reads into an immutable buffer without mmap, and serves concurrent goroutines safely."
+
+[[feature]]
+title = "Full IPv4 and IPv6 tree traversal"
+text = "Supports 24-bit, 28-bit, and 32-bit node layouts, IPv4-in-IPv6 ::/96 subtrees, alias prefixes, and matched network prefix lengths via GetWithPrefixLen."
+
+[[feature]]
+title = "Typed values and native Uint128"
+text = "Decodes all 12 MMDB data types and 11/19/27/32-bit pointers into Value with Path/As* helpers, struct Decode, and lossless Uint128 arithmetic."
+
+[[feature]]
+title = "Bounded security defaults"
+text = "Enforces configurable MaxFileSize (512 MiB), MaxDepth (512), MaxValues (65,536), and MaxPayloadBytes (2 MiB) caps plus pointer-loop and DAG guards."
+
+[[feature]]
+title = "Strict v2 spec validation"
+text = "Isolates tree, data, and metadata slices eagerly, validates UTF-8 and fixed scalar widths, rejects duplicate metadata keys, and ships three Go fuzz targets."
+
+[[feature]]
+title = "Laravel for Go v0.3.0 adapter"
+text = "The laravelmmdb subpackage loads MMDB_* env settings, shares a goroutine-safe Service across routes, opens alternate paths, and reloads files atomically."
+
+[[example]]
+title = "Look up an IP with prefix length"
+text = "Open a MaxMind DB file, query an address with GetWithPrefixLen, and read nested map fields."
+lang = "go"
+code = '''
+reader, err := mmdb.Open("path/to/database.mmdb")
+if err != nil {
+	return err
+}
+defer reader.Close()
+
+record, found, prefixLen, err := reader.GetWithPrefixLen("192.0.2.10")
+if err != nil {
+	return err
+}
+if found {
+	city, _ := record.Path("city", "names", "en")
+	name, _ := city.AsString()
+	fmt.Printf("%s (/%d)\n", name, prefixLen)
+}
+'''
+
+[[example]]
+title = "Decode directly into a Go struct"
+text = "Use Reader.Lookup with mmdb struct tags to populate typed fields in one call."
+lang = "go"
+code = '''
+type geoRecord struct {
+	City struct {
+		Names map[string]string `mmdb:"names"`
+	} `mmdb:"city"`
+	Country struct {
+		ISOCode string `mmdb:"iso_code"`
+	} `mmdb:"country"`
+}
+
+var geo geoRecord
+found, err := reader.Lookup("192.0.2.10", &geo)
+if err != nil {
+	return err
+}
+if found {
+	fmt.Println(geo.City.Names["en"], geo.Country.ISOCode)
+}
+'''
+
+[[example]]
+title = "Look up client IPs in Laravel for Go"
+text = "Register laravelmmdb.New and query the request client IP inside a route handler."
+lang = "go"
+code = '''
+router.Get("/geo", func(r *web.Request) *web.Response {
+	val, found, err := laravelmmdb.LookupForRequest(r)
+	if err != nil || !found {
+		return web.Text("unknown").WithStatus(http.StatusNotFound)
+	}
+	city, _ := val.Path("city", "names", "en")
+	name, _ := city.AsString()
+	return web.Text(name)
+})
+'''
