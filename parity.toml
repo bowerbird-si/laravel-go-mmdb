@@ -18,7 +18,7 @@ source = "github.com/bowerbird-si/laravel-rust-mmdb@39ce7b9968b5207dbf5dc61619da
 path = "testdata/conformance"
 
 [parity]
-level = "partial"
+level = "full"
 verified = 2026-12-16
 
 # Shared 45-row ability matrix covering maxmind-db/reader v1.15.0 observable behaviour.
@@ -28,276 +28,536 @@ verified = 2026-12-16
 [[ability]]
 id = "reader.open_file"
 upstream = "Reader::__construct(string $database)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-missing-file",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-open-directory",
+  "security_test.go::TestMaxFileSizeAndOptionsValidation",
+]
 
 [[ability]]
 id = "reader.open_bytes"
 upstream = "Reader in-memory byte buffer opening (equivalent to Reader::__construct on bytes)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
+  "security_test.go::TestOpenBytesAndMetadataImmutability",
+  "security_test.go::TestMaxFileSizeAndOptionsValidation",
+]
 
 [[ability]]
 id = "reader.metadata"
 upstream = "Reader::metadata(): Metadata"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-closed-metadata",
+  "security_test.go::TestOpenBytesAndMetadataImmutability",
+]
 
 [[ability]]
 id = "reader.close"
 upstream = "Reader::close(): void"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-closed-get",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-closed-metadata",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-double-close",
+  "security_test.go::TestNilReaderReturnsClosed",
+]
 
 [[ability]]
 id = "reader.reentrancy"
 upstream = "Reader concurrent / reentrant lookup handling"
-status = "planned"
+status = "diverged"
+reason = "Reader holds an immutable in-memory copy of the database with stack-local per-call decoder budgets and atomic state lookup, so concurrent and reentrant lookups succeed safely across goroutines instead of failing with a shared-stream reentrancy error (ADR 0003)."
+tests = [
+  "security_test.go::TestConcurrentLookupsAndClose",
+]
 
 # --- Metadata (11) ---
 
 [[ability]]
 id = "metadata.format_version"
 upstream = "Metadata::$binaryFormatMajorVersion / $binaryFormatMinorVersion"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-empty-tree-optional-defaults",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-major-version-non-2",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-major-version-non-2-lookup",
+  "security_test.go::TestMetadataValidationEdgeCases",
+]
 
 [[ability]]
 id = "metadata.database_type"
 upstream = "Metadata::$databaseType"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv6-24",
+]
 
 [[ability]]
 id = "metadata.ip_version"
 upstream = "Metadata::$ipVersion"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv6-24",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv6-28",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv6-32",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-metadata-bad-ip-version",
+]
 
 [[ability]]
 id = "metadata.record_size"
 upstream = "Metadata::$recordSize"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-28",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-metadata-bad-record-size",
+]
 
 [[ability]]
 id = "metadata.node_count"
 upstream = "Metadata::$nodeCount"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-empty-tree-optional-defaults",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-empty-tree-lookup",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-metadata-missing-node-count",
+]
 
 [[ability]]
 id = "metadata.build_epoch"
 upstream = "Metadata::$buildEpoch"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-empty-tree-optional-defaults",
+]
 
 [[ability]]
 id = "metadata.languages"
 upstream = "Metadata::$languages"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-empty-tree-optional-defaults",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-metadata-bad-languages",
+]
 
 [[ability]]
 id = "metadata.description"
 upstream = "Metadata::$description"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-empty-tree-optional-defaults",
+  "security_test.go::TestDuplicateDescriptionKeysRejected",
+  "security_test.go::TestMetadataValidationEdgeCases",
+]
 
 [[ability]]
 id = "metadata.derived_sizes"
 upstream = "Metadata::$nodeByteSize / $searchTreeSize"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-28",
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-32",
+  "security_test.go::TestTruncatedSearchTreeRejectedOnOpen",
+]
 
 [[ability]]
 id = "metadata.pointers"
 upstream = "Pointers within the metadata section relative to metadata start"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/metadata/metadata-internal-pointers",
+]
 
 [[ability]]
 id = "metadata.validation"
 upstream = "Metadata marker search (trailing 128 KiB) and field validation"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-no-metadata-marker",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-marker-past-128kib",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-metadata-not-map",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-metadata-missing-node-count",
+  "security_test.go::TestDuplicateMetadataKeysRejected",
+]
 
 # --- Search Tree & IP Lookups (10) ---
 
 [[ability]]
 id = "lookup.get"
 upstream = "Reader::get(string $ipAddress)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-24-second-range",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-24-third-range",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+]
 
 [[ability]]
 id = "lookup.get_with_prefix_len"
 upstream = "Reader::getWithPrefixLen(string $ipAddress): array"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-24-more-specific-subnet",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-24-not-found-adjacent",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-24-not-found-other",
+]
 
 [[ability]]
 id = "lookup.record_size_24"
 upstream = "24-bit search tree node traversal (6-byte nodes)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-24-base-subnet",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-128-host",
+]
 
 [[ability]]
 id = "lookup.record_size_28"
 upstream = "28-bit search tree node traversal (7-byte nodes)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-28-base-subnet",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-28-host-override",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-28-not-found",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-28-host",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-28-ipv4-in-v6",
+]
 
 [[ability]]
 id = "lookup.record_size_32"
 upstream = "32-bit search tree node traversal (8-byte nodes)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-32-base-subnet",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-32-host-override",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-32-not-found",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-32-host",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-32-ipv4-in-v6",
+]
 
 [[ability]]
 id = "lookup.ipv4_in_ipv4_tree"
 upstream = "IPv4 lookup in an ip_version=4 search tree"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-24-base-subnet",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-24-host-override",
+]
 
 [[ability]]
 id = "lookup.ipv6_in_ipv6_tree"
 upstream = "IPv6 lookup in an ip_version=6 search tree (including alias prefixes)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-root-subnet",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-48-subnet",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-64-subnet",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-128-host",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-not-found",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-v4-compat-v6-form",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-v4-mapped-alias",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-6to4-alias",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-no-ipv4-tree-miss",
+]
 
 [[ability]]
 id = "lookup.ipv4_in_ipv6_tree"
 upstream = "IPv4 lookup in an ip_version=6 search tree (::/96 subtree and no-IPv4-tree fallback)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-ipv4-lookup",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-ipv4-host",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-ipv4-not-found",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-no-ipv4-tree-v4-query",
+  "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-no-ipv4-tree-v6-query",
+]
 
 [[ability]]
 id = "lookup.ipv6_in_ipv4_error"
 upstream = "IPv6 lookup rejected on an ip_version=4 database"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-ipv6-in-ipv4-db",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-ipv4-mapped-v6-in-ipv4-db",
+  "security_test.go::TestInvalidIPVariantsAndNetipAddr",
+]
 
 [[ability]]
 id = "lookup.invalid_ip_error"
 upstream = "Invalid IP address rejected by get() and getWithPrefixLen()"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-text",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-empty",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-cidr",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-whitespace",
+  "security_test.go::TestInvalidIPVariantsAndNetipAddr",
+]
 
 # --- Data Section Decoder (15) ---
 
 [[ability]]
 id = "decoder.pointer"
 upstream = "Decoder type 1 (pointer: 11/19/27/32-bit encodings, keys and values)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/pointers/pointer-ss0-key-value-and-decoy-marker",
+  "conformance_test.go::TestConformanceFixtures/pointers/pointer-ss1-19bit-offset",
+  "conformance_test.go::TestConformanceFixtures/pointers/pointer-ss2-27bit-offset",
+  "conformance_test.go::TestConformanceFixtures/pointers/pointer-ss3-32bit-offset",
+]
 
 [[ability]]
 id = "decoder.utf8_string"
 upstream = "Decoder type 2 (UTF-8 string)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-root-string",
+  "security_test.go::TestInvalidUTF8StringRejected",
+]
 
 [[ability]]
 id = "decoder.double"
 upstream = "Decoder type 3 (IEEE-754 binary64 double)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-special-floats",
+  "security_test.go::TestNaNAndNegativeZeroPreserved",
+]
 
 [[ability]]
 id = "decoder.bytes"
 upstream = "Decoder type 4 (raw bytes)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "conformance_test.go::TestConformanceFixtures/pointers/pointer-ss0-key-value-and-decoy-marker",
+]
 
 [[ability]]
 id = "decoder.uint16"
 upstream = "Decoder type 5 (unsigned 16-bit integer)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "security_test.go::TestOversizedIntegerWidthsRejected",
+]
 
 [[ability]]
 id = "decoder.uint32"
 upstream = "Decoder type 6 (unsigned 32-bit integer)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-root-uint32",
+]
 
 [[ability]]
 id = "decoder.map"
 upstream = "Decoder type 7 (key-value map with UTF-8 string keys)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-non-string-map-key",
+  "security_test.go::TestBytesAsMapKeyRejected",
+  "security_test.go::TestDuplicateDataMapKeysLastWins",
+]
 
 [[ability]]
 id = "decoder.int32"
 upstream = "Decoder extended type 8 (signed 32-bit two's complement integer)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-oversized-int32",
+]
 
 [[ability]]
 id = "decoder.uint64"
 upstream = "Decoder extended type 9 (unsigned 64-bit integer)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "security_test.go::TestOversizedIntegerWidthsRejected",
+]
 
 [[ability]]
 id = "decoder.uint128"
 upstream = "Decoder extended type 10 (unsigned 128-bit integer)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "security_test.go::TestUint128Operations",
+]
 
 [[ability]]
 id = "decoder.array"
 upstream = "Decoder extended type 11 (ordered array)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-root-array",
+]
 
 [[ability]]
 id = "decoder.boolean"
 upstream = "Decoder extended type 14 (boolean)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-zeros-and-empty",
+  "security_test.go::TestBooleanInvalidSizeRejected",
+]
 
 [[ability]]
 id = "decoder.float"
 upstream = "Decoder extended type 15 (IEEE-754 binary32 float)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-all-populated",
+  "conformance_test.go::TestConformanceFixtures/data_types/types-special-floats",
+  "security_test.go::TestNaNAndNegativeZeroPreserved",
+]
 
 [[ability]]
 id = "decoder.extended_size"
 upstream = "Decoder control-byte size extensions (29/30/31 -> up to 16,843,036)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/data_types/types-extended-sizes",
+]
 
 [[ability]]
 id = "decoder.invalid_types_and_sizes"
 upstream = "Decoder rejection of deprecated/unknown types, bad widths, and truncated data"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-bad-double-size",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-bad-float-size",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-oversized-int32",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-oversized-uint",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-extended-type-zero",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-deprecated-container-type",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-deprecated-end-marker-type",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-unknown-type",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-truncated-string",
+  "security_test.go::TestOversizedIntegerWidthsRejected",
+]
 
 # --- Resource Limits & Corrupt Database Defence (4) ---
 
 [[ability]]
 id = "security.max_depth"
 upstream = "Decoder maximum nesting depth bound (512 across containers and pointers)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/limit-depth-512-ok",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/limit-ptr-chain-depth-512-ok",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-depth-513-over",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-ptr-chain-depth-514-over",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-container-pointer-cycle",
+]
 
 [[ability]]
 id = "security.max_values"
 upstream = "Decoder maximum decoded value count bound (65,536 flat rule)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/limit-values-65536-ok-twice",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/limit-values-reset-after-error",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-value-limit-fanout",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-value-limit-array-header",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-value-limit-map-header",
+]
 
 [[ability]]
 id = "security.max_payload_bytes"
 upstream = "Decoder maximum expanded string/bytes payload bound (2 MiB)"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/limit-payload-2mib-ok",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/limit-payload-reset-after-error",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-payload-limit-string-over",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-payload-limit-bytes-over",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-payload-header-over",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-metadata-payload-limit",
+]
 
 [[ability]]
 id = "security.corrupt_tree_and_pointers"
 upstream = "Corrupt search trees, separator pointers, out-of-range pointers, and pointer-to-pointer chains"
-status = "planned"
+status = "covered"
 core = true
+tests = [
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-tree-cycle",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-tree-separator-pointer",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-tree-oob-pointer",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-data-oob-pointer",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-pointer-to-pointer",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-self-pointer",
+  "security_test.go::TestTruncatedSearchTreeRejectedOnOpen",
+]
