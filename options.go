@@ -29,6 +29,11 @@ type Config struct {
 
 	// MaxDepth bounds container and pointer nesting depth during metadata and
 	// data-section decoding. Must be non-negative. Defaults to [DefaultMaxDepth].
+	//
+	// The decoder recurses once per nested map, array or pointer, so MaxDepth is
+	// also its recursion limit. A goroutine stack grows as needed and cannot
+	// overflow at the default; a MaxDepth in the millions together with a large
+	// MaxValues lets one record exhaust the stack.
 	MaxDepth int
 
 	// MaxValues bounds the maximum number of decoded values per lookup or

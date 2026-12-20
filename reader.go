@@ -5,7 +5,6 @@ import (
 	"io"
 	"math"
 	"net/netip"
-	"os"
 	"sync/atomic"
 )
 
@@ -36,6 +35,9 @@ type Reader struct {
 // [Config.MaxFileSize] (default 512 MiB). Directories and special files return
 // [ErrInvalidDatabase]; missing or unreadable files return an error matching
 // [ErrIO] and the underlying OS error (such as [os.ErrNotExist]).
+//
+// On Unix the file is opened non-blocking, so a named pipe never waits for a writer: it is
+// refused at once like any other non-regular file.
 func Open(path string, opts ...Option) (reader *Reader, err error) {
 	defer recoverAsInvalidDB(&err)
 
@@ -44,7 +46,7 @@ func Open(path string, opts ...Option) (reader *Reader, err error) {
 		return nil, err
 	}
 
-	f, err := os.Open(path)
+	f, err := openInput(path)
 	if err != nil {
 		return nil, &ioError{op: "open", path: path, err: err}
 	}

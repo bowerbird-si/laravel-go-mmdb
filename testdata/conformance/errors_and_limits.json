@@ -507,6 +507,52 @@
             "notes": "Truncated header declaring 32,768 map pairs (65,537 values) rejected before reading entries."
         },
         {
+            "id": "error-values-65537-over",
+            "ability": "security.max_values",
+            "op": "get",
+            "db": "broken_value_limit_over_by_one.mmdb",
+            "ip": "192.0.2.1",
+            "expected": {
+                "status": "error",
+                "error_class": "MaxMind\\Db\\Reader\\InvalidDatabaseException",
+                "error_category": "invalid_database",
+                "message": "The MaxMind DB file exceeds the maximum number of values"
+            },
+            "notes": "An array of 65,536 elements with every element present: 65,537 values with the root, one more than the limit."
+        },
+        {
+            "id": "limit-map-values-at-limit-ok",
+            "ability": "security.max_values",
+            "op": "get_map_summary",
+            "db": "synth_map_value_limit_ok.mmdb",
+            "ip": "192.0.2.1",
+            "expected": {
+                "status": "ok",
+                "summary": {
+                    "len": 32767,
+                    "first_key": "k00000",
+                    "first_value": 1,
+                    "last_key": "k32766",
+                    "last_value": 1
+                }
+            },
+            "notes": "A map of 32,767 pairs: two values per pair, 65,535 values with the root, one under the limit."
+        },
+        {
+            "id": "error-map-values-65537-over",
+            "ability": "security.max_values",
+            "op": "get",
+            "db": "broken_map_value_limit_over_by_one.mmdb",
+            "ip": "192.0.2.1",
+            "expected": {
+                "status": "error",
+                "error_class": "MaxMind\\Db\\Reader\\InvalidDatabaseException",
+                "error_category": "invalid_database",
+                "message": "The MaxMind DB file exceeds the maximum number of values"
+            },
+            "notes": "A map of 32,768 pairs with every entry present: 65,537 values with the root, one more than the limit."
+        },
+        {
             "id": "limit-payload-2mib-ok",
             "ability": "security.max_payload_bytes",
             "op": "get_payload_limit_ok",
@@ -726,6 +772,240 @@
                 "message": "The MaxMind DB file contains bad data"
             },
             "notes": "Truncated string payload extending past EOF fails."
+        },
+        {
+            "id": "error-invalid-ip-leading-zero",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "192.0.2.010",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "The value \"192.0.2.010\" is not a valid IP address."
+            },
+            "notes": "An IPv4 octet with a leading zero is not an address."
+        },
+        {
+            "id": "error-invalid-ip-nul-byte",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "192.0.2.1\u0000",
+            "expected": {
+                "status": "error",
+                "error_class": "ValueError",
+                "error_category": "invalid_argument",
+                "message": "inet_pton(): Argument #1 ($ip) must not contain any null bytes"
+            },
+            "notes": "A NUL byte makes inet_pton() raise ValueError, not the reader's InvalidArgumentException."
+        },
+        {
+            "id": "error-invalid-ip-tab",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "\t192.0.2.1",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "The value \"\t192.0.2.1\" is not a valid IP address."
+            },
+            "notes": "A leading tab is not trimmed."
+        },
+        {
+            "id": "error-invalid-ip-short",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "192.0.2",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "The value \"192.0.2\" is not a valid IP address."
+            },
+            "notes": "An IPv4 address with three octets is not an address."
+        },
+        {
+            "id": "error-invalid-ip-hex-form",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "0x7f.0.0.1",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "The value \"0x7f.0.0.1\" is not a valid IP address."
+            },
+            "notes": "Hexadecimal octets are not an address."
+        },
+        {
+            "id": "error-invalid-ip-trailing-dot",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "192.0.2.1.",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "The value \"192.0.2.1.\" is not a valid IP address."
+            },
+            "notes": "A trailing dot is not accepted."
+        },
+        {
+            "id": "error-invalid-ip-plus",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "+192.0.2.1",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "The value \"+192.0.2.1\" is not a valid IP address."
+            },
+            "notes": "A leading plus sign is not accepted."
+        },
+        {
+            "id": "error-invalid-ip-encoded-zone",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "fe80::1%25eth0",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "The value \"fe80::1%25eth0\" is not a valid IP address."
+            },
+            "notes": "A percent-encoded zone identifier is not an address."
+        },
+        {
+            "id": "error-invalid-ip-newline",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "192.0.2.1\n",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "The value \"192.0.2.1\n\" is not a valid IP address."
+            },
+            "notes": "A trailing newline is not trimmed."
+        },
+        {
+            "id": "error-invalid-ip-long",
+            "ability": "lookup.invalid_ip_error",
+            "op": "get",
+            "db": "synth_ipv6_24.mmdb",
+            "ip": "111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111.0.0.1",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "The value \"111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111.0.0.1\" is not a valid IP address."
+            },
+            "notes": "A 300-digit first octet is not an address."
+        },
+        {
+            "id": "error-ipv6-long-form-in-ipv4-db",
+            "ability": "lookup.ipv6_in_ipv4_error",
+            "op": "get",
+            "db": "synth_ipv4_24.mmdb",
+            "ip": "0:0:0:0:0:ffff:c000:237",
+            "expected": {
+                "status": "error",
+                "error_class": "InvalidArgumentException",
+                "error_category": "invalid_argument",
+                "message": "Error looking up 0:0:0:0:0:ffff:c000:237. You attempted to look up an IPv6 address in an IPv4-only database."
+            },
+            "notes": "An IPv4-mapped address written in hexadecimal form is still an IPv6 address."
+        },
+        {
+            "id": "error-empty-file",
+            "ability": "reader.open_file",
+            "op": "open_and_metadata",
+            "db": "broken_empty_file.mmdb",
+            "expected": {
+                "status": "error",
+                "error_class": "MaxMind\\Db\\Reader\\InvalidDatabaseException",
+                "error_category": "invalid_database",
+                "message": "Error opening database file (dbs/broken_empty_file.mmdb). Is this a valid MaxMind DB file?"
+            },
+            "notes": "An empty file has no metadata marker."
+        },
+        {
+            "id": "error-marker-only",
+            "ability": "metadata.validation",
+            "op": "open_and_metadata",
+            "db": "broken_marker_only.mmdb",
+            "expected": {
+                "status": "error",
+                "error_class": "MaxMind\\Db\\Reader\\InvalidDatabaseException",
+                "error_category": "invalid_database",
+                "message": "The MaxMind DB file contains bad data"
+            },
+            "notes": "A metadata marker with no metadata map after it."
+        },
+        {
+            "id": "metadata-marker-at-window-edge",
+            "ability": "metadata.validation",
+            "op": "open_and_metadata",
+            "db": "synth_marker_at_window_edge.mmdb",
+            "expected": {
+                "status": "ok",
+                "metadata": {
+                    "binary_format_major_version": 2,
+                    "binary_format_minor_version": 0,
+                    "build_epoch": "1765843200",
+                    "database_type": "Synthetic-MarkerEdge",
+                    "description": {
+                        "en": "Synthetic MMDB test database"
+                    },
+                    "ip_version": 4,
+                    "languages": [
+                        "en"
+                    ],
+                    "node_byte_size": 6,
+                    "node_count": 32,
+                    "record_size": 24,
+                    "search_tree_size": 192
+                }
+            },
+            "notes": "The metadata marker starts exactly 131,072 bytes before the end of the file: the first byte of the 128 KiB window."
+        },
+        {
+            "id": "error-marker-one-byte-too-far",
+            "ability": "metadata.validation",
+            "op": "open_and_metadata",
+            "db": "broken_marker_one_byte_too_far.mmdb",
+            "expected": {
+                "status": "error",
+                "error_class": "MaxMind\\Db\\Reader\\InvalidDatabaseException",
+                "error_category": "invalid_database",
+                "message": "Error opening database file (dbs/broken_marker_one_byte_too_far.mmdb). Is this a valid MaxMind DB file?"
+            },
+            "notes": "The metadata marker starts 131,073 bytes before the end of the file: one byte outside the window."
+        },
+        {
+            "id": "error-oversized-int32-eight-bytes",
+            "ability": "decoder.invalid_types_and_sizes",
+            "op": "get",
+            "db": "broken_oversized_int32_8.mmdb",
+            "ip": "192.0.2.1",
+            "expected": {
+                "status": "error",
+                "error_class": "MaxMind\\Db\\Reader\\InvalidDatabaseException",
+                "error_category": "invalid_database",
+                "message": "The MaxMind DB file's data section contains bad data (unknown data type or corrupt data)"
+            },
+            "notes": "An int32 eight bytes wide: PHP rejects it too (only 0 to 4 bytes decode)."
         }
     ]
 }

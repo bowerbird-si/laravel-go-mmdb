@@ -1,7 +1,7 @@
 # laravel-go-mmdb
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-mmdb/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-mmdb/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-go-mmdb/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20103%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-mmdb/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-mmdb/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-go-mmdb/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%20146%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
 <!-- /kit:badges -->
 
 Independent Go implementation of the behaviour of [`maxmind-db/reader`](https://github.com/maxmind/MaxMind-DB-Reader-php): MaxMind DB (.mmdb) binary database reader for Laravel for Go.
@@ -60,16 +60,24 @@ Follows [maxmind-db/reader](https://github.com/maxmind/MaxMind-DB-Reader-php) 1.
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| full | 45 | 44 | 1 | 0 | 103 | 2026-12-16 |
+| full | 52 | 44 | 8 | 0 | 146 | 2026-12-20 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-mmdb/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
 
 ## Differences from PHP
 
+Every deliberate difference is a `diverged` row in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-mmdb/blob/main/parity.toml). All but the first have a case in the shared `conformance/cases/differences.json` (in the Rust repository that owns the fixtures) whose fixture records what PHP does with the same input.
+
 - **Concurrent and reentrant lookups (`reader.reentrancy`):** PHP shares one mutable file stream cursor per `Reader` and throws `\BadMethodCallException` on nested or concurrent lookups. This package keeps an immutable in-memory copy of the database with stack-local per-call decoder budgets, so concurrent and reentrant lookups succeed safely across goroutines.
+- **File size cap (`reader.max_file_size`):** the reader loads the whole file into memory, so `Open` refuses a file larger than `MaxFileSize` (512 MiB by default) with `ErrLimitExceeded`. PHP opens a file of any size.
+- **Metadata field types (`metadata.field_types`):** the format versions must fit 16 bits, `node_count` 32 bits and `build_epoch` 64 bits; `database_type` and every `description` value must be a `utf8_string`; `languages` must be an array and `description` a map. Anything else is `ErrInvalidDatabase`. PHP accepts any non-negative integer for the versions and `build_epoch`, a `bytes` value where a string is expected, a map as `languages` and an array as `description`.
+- **Search tree checked on open (`metadata.layout_check`):** the search tree and the 16-byte separator must end at or before the metadata marker, or the database is refused when it is opened. PHP opens such a file and every lookup then fails.
+- **Repeated metadata keys (`metadata.duplicate_keys`):** a key that appears twice in the metadata map or in `description` makes the database invalid. PHP keeps the last value.
+- **String types (`decoder.string_types`):** a `utf8_string` must hold valid UTF-8 and a map key must be a `utf8_string`. PHP returns invalid UTF-8 unchanged and accepts a `bytes` key, because both types decode to `string`.
+- **Integer and boolean widths (`decoder.scalar_widths`):** each type allows only its own width (`uint16` up to 2 bytes, `uint32` 4, and so on) and a boolean is 0 or 1. PHP decodes an unsigned integer from any width up to 16 bytes and reads any boolean size above 0 as true. Both reject an `int32` wider than 4 bytes and any integer wider than 16 bytes.
+- **Data section bounds (`decoder.section_bounds`):** a record cut off at the end of the data section, or a pointer aiming past it, is `ErrInvalidDatabase`. PHP keeps reading into the separator and the metadata and returns what it finds there.
 - **Native 64-bit and 128-bit unsigned integers:** `uint64` is returned natively as Go `uint64` and `uint128` as `mmdb.Uint128` rather than falling back to decimal strings above `PHP_INT_MAX`.
-- **Bounded file size and strict spec validation:** `Open` and `OpenBytes` default to a 512 MiB `MaxFileSize` cap (configurable with `WithMaxFileSize`), reject non-regular files, and strictly enforce MaxMind DB v2 spec rules (valid UTF-8 strings, UTF-8 string map keys, no duplicate metadata or description keys, boolean sizes in `{0, 1}`, and fixed per-type integer byte widths).
 
 ## Provenance
 
@@ -101,7 +109,7 @@ Use `mmdb.Open` or `mmdb.OpenBytes` with functional options (`WithMaxFileSize`, 
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-29 tests · 103 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+40 tests · 146 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

@@ -1,6 +1,8 @@
 package mmdb
 
 import (
+	"bytes"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,34 +29,56 @@ func seedMMDBFiles(f *testing.F) {
 	}
 }
 
-// FuzzOpenAndLookup feeds arbitrary bytes into OpenBytes under tight limits and
-// exercises Metadata, Get, GetWithPrefixLen, and Close on any database that opens.
+// probeIPs are looked up in every database FuzzOpenAndLookup opens: IPv4 hosts, the IPv4
+// hosts in their IPv6 forms, and an IPv6 host.
+var probeIPs = []string{
+	"192.0.2.1",
+	"0.0.0.0",
+	"255.255.255.255",
+	"2001:db8::1",
+	"::192.0.2.1",
+	"::ffff:192.0.2.1",
+	"::",
+}
+
+// FuzzOpenAndLookup feeds arbitrary bytes into the reader under a tight file-size limit and
+// exercises the metadata and lookups on any database that opens. Besides the probe addresses
+// it looks up the addresses formed from the first 4 and the first 16 input bytes, so the
+// fuzzer chooses the path it walks through the search tree.
+//
+// The public entry points turn a panic into an error. This target calls the internals
+// instead, so that a panic on a hostile database fails the run instead of being hidden.
 func FuzzOpenAndLookup(f *testing.F) {
 	seedMMDBFiles(f)
 	f.Add([]byte{})
 	f.Add([]byte("\xab\xcd\xefMaxMind.com"))
 
-	probeIPs := []string{
-		"192.0.2.1",
-		"0.0.0.0",
-		"255.255.255.255",
-		"2001:db8::1",
-		"::192.0.2.1",
-		"::ffff:192.0.2.1",
-		"::",
+	cfg, err := applyOptions([]Option{WithMaxFileSize(4 * 1024 * 1024)})
+	if err != nil {
+		f.Fatal(err)
+	}
+	var probeAddrs []netip.Addr
+	for _, ip := range probeIPs {
+		addr, err := parseIPAddress(ip)
+		if err != nil {
+			f.Fatal(err)
+		}
+		probeAddrs = append(probeAddrs, addr)
 	}
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		r, err := OpenBytes(data, WithMaxFileSize(4*1024*1024))
+		r, err := openOwnedBytes(bytes.Clone(data), cfg)
 		if err != nil {
 			return
 		}
-		defer func() { _ = r.Close() }()
-
-		_, _ = r.Metadata()
-		for _, ip := range probeIPs {
-			_, _, _ = r.Get(ip)
-			_, _, _, _ = r.GetWithPrefixLen(ip)
+		st := r.loadState()
+		_ = st.meta.clone()
+		addrs := probeAddrs
+		if len(data) >= 16 {
+			addrs = append(addrs, netip.AddrFrom16([16]byte(data[:16])), netip.AddrFrom4([4]byte(data[:4])))
+		}
+		for _, addr := range addrs {
+			_, _, _, _ = st.lookupAddr(addr)
 		}
 	})
 }
@@ -112,10 +136,15 @@ func FuzzIPParsing(f *testing.F) {
 		f.Add(s)
 	}
 
+	st4, st6 := r4.loadState(), r6.loadState()
+
+	// The internals again: Get would turn a panic into an invalid-database error.
 	f.Fuzz(func(t *testing.T, ip string) {
-		_, _, _ = r4.Get(ip)
-		_, _, _, _ = r4.GetWithPrefixLen(ip)
-		_, _, _ = r6.Get(ip)
-		_, _, _, _ = r6.GetWithPrefixLen(ip)
+		addr, err := parseIPAddress(ip)
+		if err != nil {
+			return
+		}
+		_, _, _, _ = st4.lookupAddr(addr)
+		_, _, _, _ = st6.lookupAddr(addr)
 	})
 }

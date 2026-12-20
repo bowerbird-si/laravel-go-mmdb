@@ -12,7 +12,9 @@ Diagnose common errors from `mmdb` and `laravelmmdb`, understand what triggers e
   - The trailing 128 KiB does not contain the `\xAB\xCD\xEFMaxMind.com` metadata marker.
   - Required metadata fields are missing, have wrong types, contain duplicate keys, or declare `ip_version` outside `{4, 6}` or `record_size` outside `{24, 28, 32}`.
   - The declared search tree (`node_count * node_byte_size + 16`) extends past the metadata marker, a node pointer lands in the 16-byte separator or cycles through all bits, or the data section contains truncated payloads, pointer-to-pointer chains, invalid UTF-8 strings, non-string map keys, or unsupported type tags.
-- **Fix:** Verify the file downloaded completely (check checksums before swapping it into place) and confirm it is an uncompressed `.mmdb` file, not a `.tar.gz` archive or directory.
+- **Fix:** Verify the file downloaded completely (check checksums before swapping it into place) and confirm it is an uncompressed `.mmdb` file, not a `.tar.gz` archive or directory. On Unix a named pipe is refused at once and never waits for a writer.
+
+A database PHP opens can still be refused here, on open or on the first lookup: the port is stricter than PHP on malformed files (metadata field types and repeated keys, a search tree that runs past the metadata marker, invalid UTF-8 in a `utf8_string`, a map key that is not a `utf8_string`, an integer or boolean wider than its type, a record or pointer that leaves the data section). Each rule is listed in [Differences from PHP](migrating-from-php.md#deliberate-differences-from-php) with a fixture that shows what PHP does; rewrite the database with a conforming writer.
 
 ### `mmdb.ErrLimitExceeded`
 

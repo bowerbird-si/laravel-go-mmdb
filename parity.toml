@@ -13,17 +13,27 @@ url = "https://github.com/maxmind/MaxMind-DB-Reader-php"
 [fixtures]
 # The fixtures come from their owner, another port of the same package. `scripts/kit parity sync`
 # copies them into `path` and copies the owner's count here; the owner's ability ids are shared.
-count = 103
-source = "github.com/bowerbird-si/laravel-rust-mmdb@39ce7b9968b5207dbf5dc61619da42f815d13238:conformance/fixtures"
+count = 146
+source = "github.com/bowerbird-si/laravel-rust-mmdb@ac183630f9426f0957135abe7dfff6978100dece:conformance/fixtures"
 path = "testdata/conformance"
 
 [parity]
 level = "full"
-verified = 2026-12-16
+verified = 2026-12-20
 
-# Shared 45-row ability matrix covering maxmind-db/reader v1.15.0 observable behaviour.
+# Shared 52-row ability matrix covering maxmind-db/reader v1.15.0 observable behaviour.
 
 # --- Reader Lifecycle & Opening (5) ---
+
+[[ability]]
+id = "reader.max_file_size"
+upstream = "Reader::__construct(string $database) opens a database file of any size"
+status = "diverged"
+reason = "The reader loads the whole database into memory, so `Open` refuses a file larger than `MaxFileSize` (512 MiB by default, configurable) with `ErrLimitExceeded` instead of allocating without bound. PHP has no such bound."
+tests = [
+  "security_test.go::TestMaxFileSizeAndOptionsValidation",
+  "edges_test.go::TestDefaultLimitsMatchTheDocumentation",
+]
 
 [[ability]]
 id = "reader.open_file"
@@ -34,6 +44,8 @@ tests = [
   "conformance_test.go::TestConformanceFixtures/metadata/metadata-ipv4-24",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-missing-file",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-open-directory",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-empty-file",
+  "open_unix_test.go::TestOpenRefusesNamedPipeWithoutBlocking",
   "security_test.go::TestMaxFileSizeAndOptionsValidation",
 ]
 
@@ -81,6 +93,48 @@ tests = [
 ]
 
 # --- Metadata (11) ---
+
+[[ability]]
+id = "metadata.field_types"
+upstream = "Metadata::__construct() type and range validation of metadata fields"
+status = "diverged"
+reason = "Metadata fields are held in the types the MaxMind DB format names: the format versions must fit 16 bits, `node_count` 32 bits and `build_epoch` 64 bits, `database_type` and every `description` value must be a `utf8_string`, `languages` an array and `description` a map. Anything else is `ErrInvalidDatabase`. PHP accepts any non-negative integer for the versions and `build_epoch`, decodes `bytes` where a string is expected, a map as `languages` and an array as `description`, and opens a database whose `node_count` exceeds 32 bits."
+tests = [
+  "conformance_test.go::TestConformanceDifferences",
+  "security_test.go::TestMetadataValidationEdgeCases",
+  "conformance_test.go::TestConformanceDifferences/diff-major-version-above-16-bit",
+  "conformance_test.go::TestConformanceDifferences/diff-build-epoch-above-64-bit",
+  "conformance_test.go::TestConformanceDifferences/diff-node-count-above-32-bit",
+  "conformance_test.go::TestConformanceDifferences/diff-languages-as-map",
+  "conformance_test.go::TestConformanceDifferences/diff-description-as-array",
+  "conformance_test.go::TestConformanceDifferences/diff-database-type-as-bytes",
+  "conformance_test.go::TestConformanceDifferences/diff-database-type-invalid-utf8",
+  "conformance_test.go::TestConformanceDifferences/diff-description-bytes-value",
+]
+
+[[ability]]
+id = "metadata.layout_check"
+upstream = "Metadata derived sizes: search tree larger than the file"
+status = "diverged"
+reason = "On open, the reader checks that the search tree and the 16-byte separator end at or before the metadata marker and refuses the database otherwise (`ErrInvalidDatabase`). PHP opens such a database and every lookup then fails."
+tests = [
+  "conformance_test.go::TestConformanceDifferences",
+  "security_test.go::TestTruncatedSearchTreeRejectedOnOpen",
+  "conformance_test.go::TestConformanceDifferences/diff-tree-larger-than-file",
+]
+
+[[ability]]
+id = "metadata.duplicate_keys"
+upstream = "Metadata map with a repeated key"
+status = "diverged"
+reason = "A key that appears twice in the metadata map or in `description` makes the database invalid with `ErrInvalidDatabase`, as the MaxMind DB format requires unique keys. PHP keeps the last value."
+tests = [
+  "conformance_test.go::TestConformanceDifferences",
+  "security_test.go::TestDuplicateMetadataKeysRejected",
+  "security_test.go::TestDuplicateDescriptionKeysRejected",
+  "conformance_test.go::TestConformanceDifferences/diff-duplicate-metadata-key",
+  "conformance_test.go::TestConformanceDifferences/diff-duplicate-description-key",
+]
 
 [[ability]]
 id = "metadata.format_version"
@@ -202,10 +256,58 @@ tests = [
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-marker-past-128kib",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-metadata-not-map",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-metadata-missing-node-count",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-marker-only",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/metadata-marker-at-window-edge",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-marker-one-byte-too-far",
   "security_test.go::TestDuplicateMetadataKeysRejected",
 ]
 
 # --- Search Tree & IP Lookups (10) ---
+
+[[ability]]
+id = "decoder.string_types"
+upstream = "Decoder types 2 (utf8_string) and 4 (bytes) as PHP strings, including as map keys"
+status = "diverged"
+reason = "`Value` keeps `utf8_string` and `bytes` apart, so a type 2 string that is not valid UTF-8 and a map key of any type other than `utf8_string` (including `bytes`) are `ErrInvalidDatabase`. PHP decodes both types to `string`, returns invalid UTF-8 unchanged and accepts a `bytes` key."
+tests = [
+  "conformance_test.go::TestConformanceDifferences",
+  "security_test.go::TestInvalidUTF8StringRejected",
+  "security_test.go::TestBytesAsMapKeyRejected",
+  "conformance_test.go::TestConformanceDifferences/diff-string-invalid-utf8",
+  "conformance_test.go::TestConformanceDifferences/diff-bytes-map-key",
+  "conformance_test.go::TestConformanceDifferences/diff-bytes-map-key-pointer",
+]
+
+[[ability]]
+id = "decoder.scalar_widths"
+upstream = "Decoder integer and boolean sizes"
+status = "diverged"
+reason = "Each type's own width is enforced before reading: `uint16` up to 2 bytes, `uint32` 4, `int32` 4, `uint64` 8, `uint128` 16, and a boolean of size 0 or 1 only. PHP decodes an unsigned integer from any width up to 16 bytes whatever its type and reads any boolean size above 0 as true; it does reject an `int32` wider than 4 bytes and any integer wider than 16 bytes, as the port does."
+tests = [
+  "conformance_test.go::TestConformanceDifferences",
+  "security_test.go::TestOversizedIntegerWidthsRejected",
+  "security_test.go::TestBooleanInvalidSizeRejected",
+  "conformance_test.go::TestConformanceDifferences/diff-boolean-size-2",
+  "conformance_test.go::TestConformanceDifferences/diff-boolean-size-extended",
+  "conformance_test.go::TestConformanceDifferences/diff-uint16-three-bytes",
+  "conformance_test.go::TestConformanceDifferences/diff-uint16-eight-bytes",
+  "conformance_test.go::TestConformanceDifferences/diff-uint32-five-bytes",
+  "conformance_test.go::TestConformanceDifferences/diff-uint64-sixteen-bytes",
+]
+
+[[ability]]
+id = "decoder.section_bounds"
+upstream = "Decoder reads past the end of the data section"
+status = "diverged"
+reason = "The decoder reads only inside the data section. A record truncated at its end, or a pointer aiming past it, is `ErrInvalidDatabase`. PHP keeps reading into the 16-byte separator and the metadata, and returns whatever it finds there."
+tests = [
+  "conformance_test.go::TestConformanceDifferences",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-data-oob-pointer",
+  "conformance_test.go::TestConformanceDifferences/diff-truncated-map-value",
+  "conformance_test.go::TestConformanceDifferences/diff-truncated-uint16",
+  "conformance_test.go::TestConformanceDifferences/diff-truncated-string",
+  "conformance_test.go::TestConformanceDifferences/diff-pointer-into-metadata",
+]
 
 [[ability]]
 id = "lookup.get"
@@ -235,6 +337,7 @@ upstream = "24-bit search tree node traversal (6-byte nodes)"
 status = "covered"
 core = true
 tests = [
+  "edges_test.go::TestLookupReadsEveryByteOfARecord",
   "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-24-base-subnet",
   "conformance_test.go::TestConformanceFixtures/lookup_ipv6/ipv6-24-128-host",
 ]
@@ -245,6 +348,7 @@ upstream = "28-bit search tree node traversal (7-byte nodes)"
 status = "covered"
 core = true
 tests = [
+  "edges_test.go::TestLookupReadsEveryByteOfARecord",
   "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-28-base-subnet",
   "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-28-host-override",
   "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-28-not-found",
@@ -258,6 +362,7 @@ upstream = "32-bit search tree node traversal (8-byte nodes)"
 status = "covered"
 core = true
 tests = [
+  "edges_test.go::TestLookupReadsEveryByteOfARecord",
   "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-32-base-subnet",
   "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-32-host-override",
   "conformance_test.go::TestConformanceFixtures/lookup_ipv4/ipv4-32-not-found",
@@ -313,6 +418,7 @@ core = true
 tests = [
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-ipv6-in-ipv4-db",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-ipv4-mapped-v6-in-ipv4-db",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-ipv6-long-form-in-ipv4-db",
   "security_test.go::TestInvalidIPVariantsAndNetipAddr",
 ]
 
@@ -326,6 +432,16 @@ tests = [
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-empty",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-cidr",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-whitespace",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-leading-zero",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-nul-byte",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-tab",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-short",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-hex-form",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-trailing-dot",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-plus",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-encoded-zone",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-newline",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-invalid-ip-long",
   "security_test.go::TestInvalidIPVariantsAndNetipAddr",
 ]
 
@@ -341,6 +457,7 @@ tests = [
   "conformance_test.go::TestConformanceFixtures/pointers/pointer-ss1-19bit-offset",
   "conformance_test.go::TestConformanceFixtures/pointers/pointer-ss2-27bit-offset",
   "conformance_test.go::TestConformanceFixtures/pointers/pointer-ss3-32bit-offset",
+  "edges_test.go::TestPointer27BitUsesEveryValueBit",
 ]
 
 [[ability]]
@@ -485,6 +602,7 @@ status = "covered"
 core = true
 tests = [
   "conformance_test.go::TestConformanceFixtures/data_types/types-extended-sizes",
+  "edges_test.go::TestExtendedSizeUsesEverySizeByte",
 ]
 
 [[ability]]
@@ -502,6 +620,7 @@ tests = [
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-deprecated-end-marker-type",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-unknown-type",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-truncated-string",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-oversized-int32-eight-bytes",
   "security_test.go::TestOversizedIntegerWidthsRejected",
 ]
 
@@ -531,6 +650,9 @@ tests = [
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-value-limit-fanout",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-value-limit-array-header",
   "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-value-limit-map-header",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-values-65537-over",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/limit-map-values-at-limit-ok",
+  "conformance_test.go::TestConformanceFixtures/errors_and_limits/error-map-values-65537-over",
 ]
 
 [[ability]]

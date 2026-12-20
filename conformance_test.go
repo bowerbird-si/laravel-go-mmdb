@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -65,18 +66,21 @@ type expectedError struct {
 	Message       string `json:"message"`
 }
 
+// expectedMeta holds a fixture's metadata. Its integers are wider than the reader's, and its two
+// containers stay raw, because the differences fixtures record what PHP makes of values outside
+// the format's types.
 type expectedMeta struct {
-	BinaryFormatMajorVersion uint16            `json:"binary_format_major_version"`
-	BinaryFormatMinorVersion uint16            `json:"binary_format_minor_version"`
-	BuildEpoch               string            `json:"build_epoch"`
-	DatabaseType             string            `json:"database_type"`
-	Description              map[string]string `json:"description"`
-	IPVersion                uint16            `json:"ip_version"`
-	Languages                []string          `json:"languages"`
-	NodeByteSize             uint32            `json:"node_byte_size"`
-	NodeCount                uint32            `json:"node_count"`
-	RecordSize               uint16            `json:"record_size"`
-	SearchTreeSize           uint64            `json:"search_tree_size"`
+	BinaryFormatMajorVersion uint64          `json:"binary_format_major_version"`
+	BinaryFormatMinorVersion uint64          `json:"binary_format_minor_version"`
+	BuildEpoch               string          `json:"build_epoch"`
+	DatabaseType             string          `json:"database_type"`
+	Description              json.RawMessage `json:"description"`
+	IPVersion                uint64          `json:"ip_version"`
+	Languages                json.RawMessage `json:"languages"`
+	NodeByteSize             uint64          `json:"node_byte_size"`
+	NodeCount                uint64          `json:"node_count"`
+	RecordSize               uint64          `json:"record_size"`
+	SearchTreeSize           uint64          `json:"search_tree_size"`
 }
 
 func conformanceDir() string {
@@ -119,15 +123,37 @@ func TestConformanceManifest(t *testing.T) {
 	}
 }
 
-func TestConformanceFixtures(t *testing.T) {
-	files := []string{
-		"metadata.json",
-		"lookup_ipv4.json",
-		"lookup_ipv6.json",
-		"data_types.json",
-		"pointers.json",
-		"errors_and_limits.json",
+// differencesFile holds the inputs PHP accepts, or answers by reading past the end of the data
+// section, and that the port refuses. TestConformanceDifferences runs it against the port's own
+// behaviour instead of the fixture's.
+const differencesFile = "differences.json"
+
+// conformanceGroupFiles lists every fixture group in the manifest except the differences.
+func conformanceGroupFiles(t *testing.T) []string {
+	t.Helper()
+	mRaw, err := os.ReadFile(filepath.Join(conformanceDir(), "manifest.json"))
+	if err != nil {
+		t.Fatalf("read manifest: %v", err)
 	}
+	var manifest conformanceManifest
+	if err := json.Unmarshal(mRaw, &manifest); err != nil {
+		t.Fatalf("parse manifest: %v", err)
+	}
+	if _, ok := manifest.Files[differencesFile]; !ok {
+		t.Fatalf("the manifest has no %s group", differencesFile)
+	}
+	files := make([]string, 0, len(manifest.Files))
+	for file := range manifest.Files {
+		if file != differencesFile {
+			files = append(files, file)
+		}
+	}
+	sort.Strings(files)
+	return files
+}
+
+func TestConformanceFixtures(t *testing.T) {
+	files := conformanceGroupFiles(t)
 
 	totalExecuted := 0
 	for _, file := range files {
@@ -158,8 +184,116 @@ func TestConformanceFixtures(t *testing.T) {
 	if err := json.Unmarshal(mRaw, &manifest); err != nil {
 		t.Fatalf("parse manifest: %v", err)
 	}
-	if totalExecuted != manifest.TotalCases {
-		t.Fatalf("expected %d conformance cases from manifest, ran %d", manifest.TotalCases, totalExecuted)
+	if want := manifest.TotalCases - manifest.Files[differencesFile]; totalExecuted != want {
+		t.Fatalf("expected %d compared conformance cases from manifest, ran %d", want, totalExecuted)
+	}
+}
+
+// openRejected lists the differences.json cases whose database PHP opens and the port refuses.
+var openRejected = []string{
+	"diff-major-version-above-16-bit",
+	"diff-build-epoch-above-64-bit",
+	"diff-node-count-above-32-bit",
+	"diff-tree-larger-than-file",
+	"diff-languages-as-map",
+	"diff-description-as-array",
+	"diff-database-type-as-bytes",
+	"diff-database-type-invalid-utf8",
+	"diff-description-bytes-value",
+	"diff-duplicate-metadata-key",
+	"diff-duplicate-description-key",
+}
+
+// lookupRejected lists the differences.json cases PHP answers with a value, where the port opens
+// the database and refuses the lookup.
+var lookupRejected = []string{
+	"diff-string-invalid-utf8",
+	"diff-bytes-map-key",
+	"diff-bytes-map-key-pointer",
+	"diff-boolean-size-2",
+	"diff-boolean-size-extended",
+	"diff-uint16-three-bytes",
+	"diff-uint16-eight-bytes",
+	"diff-uint32-five-bytes",
+	"diff-uint64-sixteen-bytes",
+	"diff-truncated-map-value",
+	"diff-truncated-uint16",
+	"diff-truncated-string",
+	"diff-pointer-into-metadata",
+}
+
+// TestConformanceDifferences checks every differences.json case: PHP's fixture says "ok" and
+// the port refuses the input for the recorded reason. The README's "Differences from PHP" and
+// the diverged rows in parity.toml list them.
+func TestConformanceDifferences(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join(conformanceDir(), differencesFile))
+	if err != nil {
+		t.Fatalf("read %s: %v", differencesFile, err)
+	}
+	var gf conformanceGroupFile
+	if err := json.Unmarshal(raw, &gf); err != nil {
+		t.Fatalf("parse %s: %v", differencesFile, err)
+	}
+	if len(gf.Cases) == 0 {
+		t.Fatalf("%s has no cases", differencesFile)
+	}
+
+	for _, tc := range gf.Cases {
+		isOpen, isLookup := slices.Contains(openRejected, tc.ID), slices.Contains(lookupRejected, tc.ID)
+		if isOpen == isLookup {
+			t.Fatalf("case %s: record exactly one port behaviour for this difference", tc.ID)
+		}
+		if tc.Expected.Status != "ok" {
+			t.Fatalf("case %s: PHP now refuses this input; move it to errors_and_limits.json and drop the difference", tc.ID)
+		}
+		t.Run(tc.ID, func(t *testing.T) {
+			dbPath := conformanceDBPath(tc.DB)
+			if isOpen {
+				if tc.Op != "open_and_metadata" && tc.Op != "open_and_metadata_type_hex" {
+					t.Fatalf("case %s: an open difference opens the database in PHP (op %q)", tc.ID, tc.Op)
+				}
+				fileBytes, err := os.ReadFile(dbPath)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for name, open := range map[string]func() (*mmdb.Reader, error){
+					"Open":      func() (*mmdb.Reader, error) { return mmdb.Open(dbPath) },
+					"OpenBytes": func() (*mmdb.Reader, error) { return mmdb.OpenBytes(fileBytes) },
+				} {
+					r, err := open()
+					if err == nil {
+						_ = r.Close()
+						t.Fatalf("case %s: %s must refuse this database", tc.ID, name)
+					}
+					assertRefusedAsInvalid(t, tc.ID, err)
+				}
+				return
+			}
+			if tc.Op != "get" {
+				t.Fatalf("case %s: a lookup difference decodes a value in PHP (op %q)", tc.ID, tc.Op)
+			}
+			r, err := mmdb.Open(dbPath)
+			if err != nil {
+				t.Fatalf("case %s: the port must open it: %v", tc.ID, err)
+			}
+			defer func() { _ = r.Close() }()
+			_, _, err = r.Get(tc.IP)
+			assertRefusedAsInvalid(t, tc.ID, err)
+		})
+	}
+	for _, id := range slices.Concat(openRejected, lookupRejected) {
+		if !slices.ContainsFunc(gf.Cases, func(tc conformanceCase) bool { return tc.ID == id }) {
+			t.Fatalf("%s is recorded as a difference but has no fixture", id)
+		}
+	}
+}
+
+// assertRefusedAsInvalid requires the port's answer to a difference: the database or the lookup is
+// invalid, not over a limit and not a hidden panic.
+func assertRefusedAsInvalid(t *testing.T, id string, err error) {
+	t.Helper()
+	if !errors.Is(err, mmdb.ErrInvalidDatabase) || errors.Is(err, mmdb.ErrLimitExceeded) {
+		t.Fatalf("case %s: expected ErrInvalidDatabase, got %v", id, err)
 	}
 }
 
@@ -368,6 +502,40 @@ func runConformanceCase(t *testing.T, tc conformanceCase) {
 			t.Fatalf("extended sizes summary mismatch:\ngot:  %#v\nwant: %#v", got, want)
 		}
 
+	case "get_map_summary":
+		r := mustOpenBoth(t, dbPath)
+		defer func() { _ = r.Close() }()
+		val, found, err := r.Get(tc.IP)
+		if err != nil || !found {
+			t.Fatalf("Get(%s): found=%v err=%v", tc.IP, found, err)
+		}
+		record, ok := val.AsMap()
+		if !ok {
+			t.Fatalf("record is a %s, want a map", val.Kind())
+		}
+		var summary struct {
+			Len        int    `json:"len"`
+			FirstKey   string `json:"first_key"`
+			FirstValue uint16 `json:"first_value"`
+			LastKey    string `json:"last_key"`
+			LastValue  uint16 `json:"last_value"`
+		}
+		if err := json.Unmarshal(tc.Expected.Summary, &summary); err != nil {
+			t.Fatalf("parse summary %s: %v", tc.Expected.Summary, err)
+		}
+		if len(record) != summary.Len {
+			t.Fatalf("map length %d, want %d", len(record), summary.Len)
+		}
+		for key, want := range map[string]uint16{summary.FirstKey: summary.FirstValue, summary.LastKey: summary.LastValue} {
+			got, ok := record[key]
+			if !ok {
+				t.Fatalf("map has no key %q", key)
+			}
+			if value, _ := got.AsUint16(); value != want {
+				t.Fatalf("map[%q] = %d, want %d", key, value, want)
+			}
+		}
+
 	case "get_nested_array_depth":
 		r := mustOpenBoth(t, dbPath)
 		defer func() { _ = r.Close() }()
@@ -544,17 +712,25 @@ func assertExpectedMetadata(t *testing.T, want expectedMeta, got mmdb.Metadata) 
 	if err != nil {
 		t.Fatalf("parse build_epoch %q: %v", want.BuildEpoch, err)
 	}
-	if got.BinaryFormatMajorVersion != want.BinaryFormatMajorVersion ||
-		got.BinaryFormatMinorVersion != want.BinaryFormatMinorVersion ||
+	var wantLanguages []string
+	var wantDescription map[string]string
+	if err := json.Unmarshal(want.Languages, &wantLanguages); err != nil {
+		t.Fatalf("parse fixture languages %s: %v", want.Languages, err)
+	}
+	if err := json.Unmarshal(want.Description, &wantDescription); err != nil {
+		t.Fatalf("parse fixture description %s: %v", want.Description, err)
+	}
+	if uint64(got.BinaryFormatMajorVersion) != want.BinaryFormatMajorVersion ||
+		uint64(got.BinaryFormatMinorVersion) != want.BinaryFormatMinorVersion ||
 		got.BuildEpoch != wantEpoch ||
 		got.DatabaseType != want.DatabaseType ||
-		got.IPVersion != want.IPVersion ||
-		got.NodeByteSize != want.NodeByteSize ||
-		got.NodeCount != want.NodeCount ||
-		got.RecordSize != want.RecordSize ||
+		uint64(got.IPVersion) != want.IPVersion ||
+		uint64(got.NodeByteSize) != want.NodeByteSize ||
+		uint64(got.NodeCount) != want.NodeCount ||
+		uint64(got.RecordSize) != want.RecordSize ||
 		got.SearchTreeSize != want.SearchTreeSize ||
-		!slices.Equal(got.Languages, want.Languages) ||
-		!reflect.DeepEqual(got.Description, want.Description) {
+		!slices.Equal(got.Languages, wantLanguages) ||
+		!reflect.DeepEqual(got.Description, wantDescription) {
 		t.Fatalf("metadata mismatch:\ngot:  %+v\nwant: %+v", got, want)
 	}
 }
@@ -563,6 +739,10 @@ func assertConformanceError(t *testing.T, category, phpMsg string, err error) {
 	t.Helper()
 	if err == nil {
 		t.Fatalf("expected error (category=%q, php=%q), got nil", category, phpMsg)
+	}
+	// A panic the reader turned into an error would pass as an invalid database.
+	if strings.Contains(err.Error(), "recovered internal panic") {
+		t.Fatalf("the reader panicked on this input; the error hides it: %v", err)
 	}
 	switch category {
 	case "invalid_database":
