@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-20
+
 ### Added
 
 - Root package `mmdb`, an independent Go implementation of the behaviour of `maxmind-db/reader` that imports only the standard library: it reads MaxMind DB (`.mmdb`) v2 files into an immutable in-memory buffer, traverses 24-, 28- and 32-bit IPv4 and IPv6 search trees, reports prefix lengths and decodes all 12 data types, with typed `Value` accessors, `Value.Decode` into Go structs and a native `Uint128`.
