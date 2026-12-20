@@ -1,6 +1,6 @@
 # Laravel integration
 
-Register `laravelmmdb` in a Laravel for Go v0.3.0 application to load `MMDB_*` settings from the environment, share one reader across requests, and reload updated databases without downtime.
+Register `laravelmmdb` in a Laravel for Go v0.4.0 application to load `MMDB_*` settings from the environment, share one reader across requests, and reload updated databases without downtime.
 
 ## Registering the package
 

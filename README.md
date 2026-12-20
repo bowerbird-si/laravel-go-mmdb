@@ -6,7 +6,7 @@
 
 Independent Go implementation of the behaviour of [`maxmind-db/reader`](https://github.com/maxmind/MaxMind-DB-Reader-php): MaxMind DB (.mmdb) binary database reader for Laravel for Go.
 
-The root `mmdb` package imports only the Go standard library, reads `.mmdb` v2 databases into an immutable in-memory buffer (no `mmap`, safe for concurrent goroutine lookups), traverses 24-, 28-, and 32-bit IPv4 and IPv6 search trees, decodes all 12 MMDB data types including native `Uint128`, and enforces bounded default security limits. The `laravelmmdb` subpackage integrates with Laravel for Go (`go.laravel.com` v0.3.0) for environment configuration, shared lookup services, and atomic reloads. Behaviour is verified against fixtures recorded by running the PHP package.
+The root `mmdb` package imports only the Go standard library, reads `.mmdb` v2 databases into an immutable in-memory buffer (no `mmap`, safe for concurrent goroutine lookups), traverses 24-, 28-, and 32-bit IPv4 and IPv6 search trees, decodes all 12 MMDB data types including native `Uint128`, and enforces bounded default security limits. The `laravelmmdb` subpackage integrates with Laravel for Go (`go.laravel.com` v0.4.0) for environment configuration, shared lookup services, and atomic reloads. Behaviour is verified against fixtures recorded by running the PHP package.
 
 ## Quick start
 
@@ -97,7 +97,7 @@ Use `mmdb.Open` or `mmdb.OpenBytes` with functional options (`WithMaxFileSize`, 
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-mmdb` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
+| `github.com/bowerbird-si/laravel-go-mmdb` | `go.laravel.com` v0.4.0 | v0.4.0 | v0.4.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->

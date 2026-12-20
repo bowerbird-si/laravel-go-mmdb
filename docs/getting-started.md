@@ -6,7 +6,7 @@ Install `laravel-go-mmdb`, open a MaxMind DB file from disk or memory, run your 
 
 - Go 1.27 or newer
 - A MaxMind DB (`.mmdb`) v2 binary database file
-- Laravel for Go (`go.laravel.com` v0.3.0) only if you use the `laravelmmdb` subpackage
+- Laravel for Go (`go.laravel.com` v0.4.0) only if you use the `laravelmmdb` subpackage
 
 ## Install
 

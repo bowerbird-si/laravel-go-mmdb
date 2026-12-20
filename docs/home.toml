@@ -23,7 +23,7 @@ title = "Strict v2 spec validation"
 text = "Isolates tree, data, and metadata slices eagerly, validates UTF-8 and fixed scalar widths, rejects duplicate metadata keys, and ships three Go fuzz targets."
 
 [[feature]]
-title = "Laravel for Go v0.3.0 adapter"
+title = "Laravel for Go v0.4.0 adapter"
 text = "The laravelmmdb subpackage loads MMDB_* env settings, shares a goroutine-safe Service across routes, opens alternate paths, and reloads files atomically."
 
 [[example]]
