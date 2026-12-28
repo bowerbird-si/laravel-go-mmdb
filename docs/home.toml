@@ -1,5 +1,5 @@
 tagline = "Independent Go implementation of the behaviour of maxmind-db/reader for reading MaxMind DB (.mmdb) files."
-lead = "Stdlib-only Go reader for MaxMind DB (.mmdb) v2 binary databases following maxmind-db/reader 1.15.0: 24/28/32-bit IPv4 and IPv6 search trees, prefix-length reporting, all 12 data types with native Uint128, strict validation and bounded default security limits, plus a Laravel for Go v0.3.0 adapter."
+lead = "Stdlib-only Go reader for MaxMind DB (.mmdb) v2 binary databases following maxmind-db/reader 1.15.0: 24/28/32-bit IPv4 and IPv6 search trees, prefix-length reporting, all 12 data types with native Uint128, strict validation and bounded default security limits, plus a Laravel for Go v0.7.0 adapter."
 install = "go get github.com/bowerbird-si/laravel-go-mmdb"
 
 [[feature]]
@@ -23,7 +23,7 @@ title = "Strict v2 spec validation"
 text = "Isolates tree, data, and metadata slices eagerly, validates UTF-8 and fixed scalar widths, rejects duplicate metadata keys, and ships three Go fuzz targets."
 
 [[feature]]
-title = "Laravel for Go v0.4.0 adapter"
+title = "Laravel for Go v0.7.0 adapter"
 text = "The laravelmmdb subpackage loads MMDB_* env settings, shares a goroutine-safe Service across routes, opens alternate paths, and reloads files atomically."
 
 [[example]]
