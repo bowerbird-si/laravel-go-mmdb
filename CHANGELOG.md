@@ -6,6 +6,14 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-30
+
+- **Breaking:** the exported `Version` constant now reports `0.3.0`. Use named fields for configuration literals.
+
+### Migration from 0.2
+
+Replace positional configuration literals with named fields. For example, start with `cfg := laravelmmdb.DefaultConfig()` and set `cfg.DatabasePath = path`. Update any checks for the old `Version` value of `0.1.0`.
+
 ### Added
 
 - Call `Reader.Verify()` to check a database before installation.
