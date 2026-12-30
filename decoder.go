@@ -25,6 +25,7 @@ const (
 	typeBoolean   = 14
 	typeFloat     = 15
 
+	// Bound speculative allocation independently of the value budget.
 	maxInitialContainerCap = 1024
 )
 
@@ -58,14 +59,70 @@ func (d *decoder) decodeRoot(offset int) (Value, error) {
 		return Value{}, decoderLimitError(LimitValues, d.maxValues, "root value exceeds limit")
 	}
 	d.remainingValues--
-	val, _, err := d.decodeAt(offset, 0, true)
-	if err != nil {
-		return Value{}, err
+	var stack []decodeFrame
+decode:
+	for {
+		before := len(stack)
+		value, next, err := d.readValue(offset, &stack)
+		if err != nil {
+			return Value{}, err
+		}
+		offset = next
+		if len(stack) > before {
+			continue
+		}
+		for len(stack) > 0 {
+			top := &stack[len(stack)-1]
+			switch top.kind {
+			case typePointer:
+				offset = top.resume
+			case typeArray:
+				top.array = append(top.array, value)
+				top.left--
+				if top.left > 0 {
+					continue decode
+				}
+				value = ArrayValue(top.array)
+			case typeMap:
+				if !top.haveKey {
+					key, ok := value.AsString()
+					if !ok {
+						return Value{}, invalidDB("map key must be utf8_string, got %s", value.Kind())
+					}
+					if _, exists := top.entries[key]; exists && d.rejectDuplicateKeys {
+						return Value{}, invalidDB("duplicate metadata map key %q", key)
+					}
+					top.key, top.haveKey = key, true
+					continue decode
+				}
+				top.entries[top.key] = value
+				top.haveKey = false
+				top.left--
+				if top.left > 0 {
+					continue decode
+				}
+				value = MapValue(top.entries)
+			}
+			*top = decodeFrame{}
+			stack = stack[:len(stack)-1]
+		}
+		return value, nil
 	}
-	return val, nil
 }
 
-func (d *decoder) decodeAt(offset int, depth int, allowPointer bool) (Value, int, error) {
+// A frame holds a partially decoded container or the position after a pointer.
+type decodeFrame struct {
+	kind         int
+	resume, left int
+	array        []Value
+	entries      map[string]Value
+	key          string
+	haveKey      bool
+}
+
+// readValue returns a complete value or pushes a frame and returns its first child offset.
+func (d *decoder) readValue(offset int, stack *[]decodeFrame) (Value, int, error) {
+	depth := len(*stack)
 	if offset < 0 || offset >= len(d.buf) {
 		return Value{}, 0, invalidDB("unexpected end of data section at offset %d", offset)
 	}
@@ -75,7 +132,7 @@ func (d *decoder) decodeAt(offset int, depth int, allowPointer bool) (Value, int
 
 	typeNum := int(ctrl >> 5)
 	if typeNum == typePointer {
-		if !allowPointer {
+		if depth > 0 && (*stack)[depth-1].kind == typePointer {
 			return Value{}, 0, invalidDB("pointer to another pointer")
 		}
 		if depth >= d.maxDepth {
@@ -88,11 +145,8 @@ func (d *decoder) decodeAt(offset int, depth int, allowPointer bool) (Value, int
 		if ptrOffset >= uint64(len(d.buf)) {
 			return Value{}, 0, invalidDB("pointer target %d out of bounds (section length %d)", ptrOffset, len(d.buf))
 		}
-		val, _, err := d.decodeAt(int(ptrOffset), depth+1, false)
-		if err != nil {
-			return Value{}, 0, err
-		}
-		return val, nextOffset, nil
+		*stack = append(*stack, decodeFrame{kind: typePointer, resume: nextOffset})
+		return Value{}, int(ptrOffset), nil
 	}
 
 	if typeNum == typeExtended {
@@ -235,6 +289,7 @@ func (d *decoder) decodeAt(offset int, depth int, allowPointer bool) (Value, int
 		return Uint64Value(v), next, nil
 
 	case typeUint128:
+		// Check width before reading, even though Uint128FromBytes also checks it.
 		if size > 16 {
 			return Value{}, 0, invalidDB("uint128 size %d exceeds 16", size)
 		}
@@ -258,15 +313,11 @@ func (d *decoder) decodeAt(offset int, depth int, allowPointer bool) (Value, int
 		d.remainingValues -= size
 		capHint := min(size, maxInitialContainerCap)
 		arr := make([]Value, 0, capHint)
-		for range size {
-			var elem Value
-			elem, offset, err = d.decodeAt(offset, depth+1, true)
-			if err != nil {
-				return Value{}, 0, err
-			}
-			arr = append(arr, elem)
+		if size == 0 {
+			return ArrayValue(arr), offset, nil
 		}
-		return ArrayValue(arr), offset, nil
+		*stack = append(*stack, decodeFrame{kind: typeArray, left: size, array: arr})
+		return Value{}, offset, nil
 
 	case typeMap:
 		if depth >= d.maxDepth {
@@ -278,28 +329,11 @@ func (d *decoder) decodeAt(offset int, depth int, allowPointer bool) (Value, int
 		d.remainingValues -= 2 * size
 		capHint := min(size, maxInitialContainerCap)
 		m := make(map[string]Value, capHint)
-		for range size {
-			var keyVal, val Value
-			keyVal, offset, err = d.decodeAt(offset, depth+1, true)
-			if err != nil {
-				return Value{}, 0, err
-			}
-			key, ok := keyVal.AsString()
-			if !ok {
-				return Value{}, 0, invalidDB("map key must be utf8_string, got %s", keyVal.Kind())
-			}
-			if d.rejectDuplicateKeys {
-				if _, exists := m[key]; exists {
-					return Value{}, 0, invalidDB("duplicate metadata map key %q", key)
-				}
-			}
-			val, offset, err = d.decodeAt(offset, depth+1, true)
-			if err != nil {
-				return Value{}, 0, err
-			}
-			m[key] = val
+		if size == 0 {
+			return MapValue(m), offset, nil
 		}
-		return MapValue(m), offset, nil
+		*stack = append(*stack, decodeFrame{kind: typeMap, left: size, entries: m})
+		return Value{}, offset, nil
 
 	default:
 		return Value{}, 0, invalidDB("unknown data type %d", typeNum)
@@ -365,6 +399,7 @@ func (d *decoder) decodeSize(sizeBits int, offset int) (int, int, error) {
 	}
 }
 
+// Keep negative bounds checks here even though wire sizes are unsigned.
 func (d *decoder) readSlice(offset int, length int) ([]byte, int, error) {
 	if offset < 0 || length < 0 || offset > len(d.buf) || length > len(d.buf)-offset {
 		return nil, 0, invalidDB("truncated data section (offset=%d, length=%d, section=%d)", offset, length, len(d.buf))

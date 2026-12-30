@@ -68,11 +68,22 @@ func Open(path string, opts ...Option) (reader *Reader, err error) {
 		return nil, fileSizeLimitError(int64(math.MaxInt), "file size exceeds platform address space")
 	}
 
+	// Leave space for the extra byte even at the platform limit.
 	readLimit := cfg.MaxFileSize
 	if readLimit > int64(math.MaxInt)-1 {
 		readLimit = int64(math.MaxInt) - 1
 	}
-	data, err := io.ReadAll(io.LimitReader(f, readLimit+1))
+	// Read one extra byte to detect growth without reallocating on EOF.
+	data := make([]byte, int(min(info.Size(), readLimit))+1)
+	n, err := io.ReadFull(f, data)
+	data = data[:n]
+	if err == io.ErrUnexpectedEOF || err == io.EOF {
+		err = nil
+	} else if err == nil && int64(n) <= readLimit {
+		var rest []byte
+		rest, err = io.ReadAll(io.LimitReader(f, readLimit+1-int64(n)))
+		data = append(data, rest...)
+	}
 	if err != nil {
 		return nil, &ioError{op: "read", path: path, err: err}
 	}

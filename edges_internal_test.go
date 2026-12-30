@@ -42,3 +42,43 @@ func TestIPv6WalkStopsAfterOneHundredTwentyEightBits(t *testing.T) {
 		t.Fatalf("expected ErrInvalidDatabase for a tree without leaves, got %v", err)
 	}
 }
+
+func TestDeepArrays(t *testing.T) {
+	const depth = 20000
+	data := make([]byte, 0, depth*2+1)
+	for range depth {
+		data = append(data, 1, typeArray-7)
+	}
+	data = append(data, typeUTF8Str<<5)
+	cfg := DefaultConfig()
+	cfg.MaxDepth = depth
+	d := newDecoder(data, cfg, false)
+	v, err := d.decodeRoot(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range depth {
+		if len(v.arr) != 1 {
+			t.Fatal("missing child")
+		}
+		v = v.arr[0]
+	}
+	if _, ok := v.AsString(); !ok {
+		t.Fatal("missing leaf")
+	}
+}
+
+func TestVerifyTree(t *testing.T) {
+	r, err := Open("testdata/conformance/dbs/synth_ipv4_24.mmdb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Verify(); err != nil {
+		t.Fatal(err)
+	}
+	st := r.loadState()
+	clear(st.searchTree[:3])
+	if r.Verify() == nil {
+		t.Fatal("expected invalid tree")
+	}
+}

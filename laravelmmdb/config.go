@@ -10,12 +10,16 @@ import (
 
 // Config holds Laravel for Go configuration for MaxMind DB reading.
 // Start from [DefaultConfig] and adjust the fields your application needs.
+// Use named fields in literals so new fields remain compatible.
 type Config struct {
 	// DatabasePath is the optional path to a local .mmdb database file
 	// (MMDB_DATABASE_PATH). When empty, the application boots without opening
 	// a default database; callers may still use [Service.OpenPath] and
 	// [Service.OpenBytes] with the configured security limits.
 	DatabasePath string
+
+	// LazyLoad delays opening DatabasePath until first use (MMDB_LAZY_LOAD).
+	LazyLoad bool
 
 	// MaxFileSize is the maximum database file or buffer size in bytes
 	// (MMDB_MAX_FILE_SIZE). Defaults to [mmdb.DefaultMaxFileSize] (512 MiB).
@@ -77,6 +81,7 @@ func (c *Config) readFrom(env *config.Env) {
 	if env == nil {
 		return
 	}
+	c.LazyLoad = env.Bool("MMDB_LAZY_LOAD", c.LazyLoad)
 	c.DatabasePath = env.String("MMDB_DATABASE_PATH", c.DatabasePath)
 	c.MaxFileSize = parseEnvInt64(env, "MMDB_MAX_FILE_SIZE", c.MaxFileSize)
 	c.MaxDepth = env.Int("MMDB_MAX_DEPTH", c.MaxDepth)

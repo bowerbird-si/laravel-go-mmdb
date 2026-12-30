@@ -22,6 +22,7 @@ const (
 
 // Config holds the resource bounds enforced when opening and reading a MaxMind
 // DB file. Construct one with [DefaultConfig] and adjust fields as needed.
+// Use named fields in literals so new fields remain compatible.
 type Config struct {
 	// MaxFileSize bounds the maximum byte length accepted by [Open] and
 	// [OpenBytes]. Must be positive. Defaults to [DefaultMaxFileSize].
@@ -29,11 +30,7 @@ type Config struct {
 
 	// MaxDepth bounds container and pointer nesting depth during metadata and
 	// data-section decoding. Must be non-negative. Defaults to [DefaultMaxDepth].
-	//
-	// The decoder recurses once per nested map, array or pointer, so MaxDepth is
-	// also its recursion limit. A goroutine stack grows as needed and cannot
-	// overflow at the default; a MaxDepth in the millions together with a large
-	// MaxValues lets one record exhaust the stack.
+	// The decoder uses an explicit stack. Keep the limit low for recursive consumers.
 	MaxDepth int
 
 	// MaxValues bounds the maximum number of decoded values per lookup or

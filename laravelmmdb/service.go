@@ -27,13 +27,13 @@ type Service struct {
 }
 
 // NewService validates cfg and, when cfg.DatabasePath is non-empty, opens the
-// configured MaxMind DB file immediately.
+// configured MaxMind DB file immediately unless LazyLoad is enabled.
 func NewService(cfg Config) (*Service, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
 	svc := &Service{config: cfg}
-	if cfg.DatabasePath != "" {
+	if cfg.DatabasePath != "" && !cfg.LazyLoad {
 		r, err := mmdb.Open(cfg.DatabasePath, cfg.Options()...)
 		if err != nil {
 			return nil, err
@@ -59,12 +59,22 @@ func (s *Service) Reader() (*mmdb.Reader, error) {
 		return r, nil
 	}
 	s.mu.Lock()
-	closed := s.closed
-	s.mu.Unlock()
-	if closed {
+	defer s.mu.Unlock()
+	if s.closed {
 		return nil, mmdb.ErrClosed
 	}
-	return nil, ErrNoDatabase
+	if r := s.reader.Load(); r != nil {
+		return r, nil
+	}
+	if s.config.DatabasePath == "" {
+		return nil, ErrNoDatabase
+	}
+	r, err := mmdb.Open(s.config.DatabasePath, s.config.Options()...)
+	if err != nil {
+		return nil, err
+	}
+	s.reader.Store(r)
+	return r, nil
 }
 
 // Get looks up ipAddress in the service's configured database

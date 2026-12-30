@@ -109,7 +109,7 @@ Use `mmdb.Open` or `mmdb.OpenBytes` with functional options (`WithMaxFileSize`, 
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-40 tests · 146 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
+43 tests · 146 PHP fixtures · 3 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

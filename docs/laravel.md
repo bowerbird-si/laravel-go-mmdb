@@ -23,9 +23,12 @@ When `DatabasePath` is empty, the application still boots cleanly. Calling defau
 
 ## Configuration and environment variables
 
+Use named fields in literals for both Config types and for mmdb.Metadata. Future releases may add fields.
+
 | Config field | Environment variable | Default | Notes |
 | --- | --- | --- | --- |
 | `DatabasePath` | `MMDB_DATABASE_PATH` | `""` | Optional local `.mmdb` file path |
+| `LazyLoad` | `MMDB_LAZY_LOAD` | `false` | Open on first use and retry on the next call if opening fails |
 | `MaxFileSize` | `MMDB_MAX_FILE_SIZE` | `536870912` (512 MiB) | Must be positive |
 | `MaxDepth` | `MMDB_MAX_DEPTH` | `512` | Must be non-negative |
 | `MaxValues` | `MMDB_MAX_VALUES` | `65536` | Must be positive |

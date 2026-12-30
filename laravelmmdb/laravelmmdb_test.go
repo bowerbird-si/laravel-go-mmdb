@@ -288,3 +288,36 @@ func TestServiceReloadOpenBytesAndErrors(t *testing.T) {
 		t.Fatalf("negative MaxDepth: expected ErrInvalidOption, got %v", err)
 	}
 }
+
+func TestLazyOpenRetriesAndReusesReader(t *testing.T) {
+	cfg := laravelmmdb.DefaultConfig()
+	cfg.DatabasePath = filepath.Join(t.TempDir(), "local.mmdb")
+	cfg.LazyLoad = true
+	svc, err := laravelmmdb.NewService(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Reader(); err == nil {
+		t.Fatal("opened missing file")
+	}
+	data, err := os.ReadFile(sampleDBPath(t, "synth_ipv4_24.mmdb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cfg.DatabasePath, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	first, err := svc.Reader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next, err := svc.Reader(); err != nil || next != first {
+		t.Fatal("expected same reader", err)
+	}
+	if err := svc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Reader(); !errors.Is(err, mmdb.ErrClosed) {
+		t.Fatal(err)
+	}
+}

@@ -16,6 +16,7 @@ var metadataMarker = []byte("\xab\xcd\xefMaxMind.com")
 
 // Metadata holds the parsed metadata section of a MaxMind DB file
 // (PHP: MaxMind\Db\Reader\Metadata).
+// Use named fields in literals so new fields remain compatible.
 type Metadata struct {
 	// BinaryFormatMajorVersion is the MMDB binary format major version (2).
 	BinaryFormatMajorVersion uint16

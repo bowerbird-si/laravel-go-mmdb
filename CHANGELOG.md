@@ -6,6 +6,15 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Added
+
+- Call `Reader.Verify()` to check a database before installation.
+- Set `MMDB_LAZY_LOAD=true` to open the configured file on first use. Startup still opens it by default.
+
+### Changed
+
+- Decode containers iteratively and size the read buffer from the file.
+
 ## [0.2.0] - 2026-12-28
 
 Requires `go.laravel.com` v0.7.0 (was v0.4.0).

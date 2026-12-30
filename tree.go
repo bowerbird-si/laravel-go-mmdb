@@ -45,6 +45,7 @@ func computeIPv4Start(searchTree []byte, meta Metadata) (uint32, error) {
 	return node, nil
 }
 
+// Recheck bounds here even for nodes validated by the tree walk.
 func readNodeRecord(searchTree []byte, nodeByteSize uint32, recordSize uint16, node uint32, bit byte) (uint32, error) {
 	offset := uint64(node) * uint64(nodeByteSize)
 	width := uint64(nodeByteSize)
