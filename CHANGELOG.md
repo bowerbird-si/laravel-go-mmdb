@@ -6,6 +6,10 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Deprecated
+
+- `Version` retains its current value. Read the module version from `runtime/debug.ReadBuildInfo` instead.
+
 ## [0.3.0] - 2026-12-30
 
 - **Breaking:** the exported `Version` constant now reports `0.3.0`. Use named fields for configuration literals.
